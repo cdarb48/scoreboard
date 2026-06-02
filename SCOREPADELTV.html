@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Padel TV Scoreboard</title>
+
+<style>
+  body {
+    margin: 0;
+    font-family: Arial;
+    background: black;
+    color: white;
+    overflow: hidden;
+  }
+
+  /* 🎛️ START SCREEN */
+  .startScreen {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.95);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+    z-index: 10;
+  }
+
+  input, select {
+    font-size: 1.5rem;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    width: 300px;
+    text-align: center;
+  }
+
+  button {
+    font-size: 1.5rem;
+    padding: 12px 20px;
+    border-radius: 10px;
+    border: none;
+    background: #22c55e;
+    cursor: pointer;
+  }
+
+  /* 🎾 BOARD */
+  .board {
+    display: flex;
+    height: 100vh;
+  }
+
+  .team {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .name {
+    font-size: 3rem;
+    font-weight: bold;
+    margin-bottom: 10px;
+  }
+
+  .score {
+    font-size: 10rem;
+    font-weight: bold;
+    color: #22c55e;
+  }
+
+  .sets {
+    font-size: 3rem;
+    color: #fbbf24;
+  }
+
+  .history {
+    font-size: 1.5rem;
+    color: #9ca3af;
+    margin-top: 10px;
+    text-align: center;
+    min-height: 80px;
+  }
+
+  .center {
+    width: 150px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 5rem;
+    color: #333;
+  }
+
+  .tb {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 5rem;
+    color: #fbbf24;
+    display: none;
+  }
+
+  .controls {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+  }
+
+  .a { background:#22c55e; }
+  .b { background:#3b82f6; }
+  .reset { background:#ef4444; color:white; }
+
+  button.small {
+    font-size: 1rem;
+    padding: 10px 15px;
+  }
+
+  .winner {
+    position: fixed;
+    inset: 0;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    font-size: 4rem;
+    background: rgba(0,0,0,0.9);
+    text-align: center;
+  }
+</style>
+</head>
+
+<body>
+
+<!-- 🎛️ START -->
+<div class="startScreen" id="startScreen">
+  <h1>🎾 Padel Scoreboard</h1>
+
+  <input id="nameA" placeholder="Équipe A">
+  <input id="nameB" placeholder="Équipe B">
+
+  <select id="mode">
+    <option value="9games">1 set de 9 jeux</option>
+    <option value="2sets">2 sets + super tie-break</option>
+  </select>
+
+  <button onclick="startMatch()">Démarrer le match</button>
+</div>
+
+<div class="board">
+
+  <div class="team">
+    <div class="name" id="displayA">Equipe A</div>
+    <div class="score" id="scoreA">0</div>
+    <div class="sets" id="setsA">0</div>
+    <div class="history" id="historyA"></div>
+  </div>
+
+  <div class="center">VS</div>
+
+  <div class="team">
+    <div class="name" id="displayB">Equipe B</div>
+    <div class="score" id="scoreB">0</div>
+    <div class="sets" id="setsB">0</div>
+    <div class="history" id="historyB"></div>
+  </div>
+
+</div>
+
+<div class="tb" id="tb"></div>
+
+<div class="controls">
+  <button class="a small" onclick="point('A')">+ A</button>
+  <button class="b small" onclick="point('B')">+ B</button>
+  <button class="reset small" onclick="reset()">RESET</button>
+</div>
+
+<div class="winner" id="winner"></div>
+
+<script>
+
+let mode = "9games";
+
+let state = {
+  A: { games: 0, sets: 0, tb: 0 },
+  B: { games: 0, sets: 0, tb: 0 },
+  superTB: false,
+  matchOver: false,
+  historySets: []
+};
+
+let teamNames = { A: "Equipe A", B: "Equipe B" };
+
+function startMatch() {
+  mode = document.getElementById("mode").value;
+
+  teamNames.A = document.getElementById("nameA").value || "Equipe A";
+  teamNames.B = document.getElementById("nameB").value || "Equipe B";
+
+  document.getElementById("displayA").innerText = teamNames.A;
+  document.getElementById("displayB").innerText = teamNames.B;
+
+  document.getElementById("startScreen").style.display = "none";
+}
+
+function opp(t){ return t === "A" ? "B" : "A"; }
+
+function point(team) {
+  if (state.matchOver) return;
+
+  if (state.superTB) {
+    state[team].tb++;
+
+    if (
+      state[team].tb >= 10 &&
+      (state[team].tb - state[opp(team)].tb) >= 2
+    ) end(team);
+
+    update();
+    return;
+  }
+
+  state[team].games++;
+
+  if (mode === "9games") {
+    if (state[team].games >= 9) {
+      end(team);
+      return;
+    }
+  }
+
+  if (mode === "2sets") {
+
+    if (state[team].games >= 6) {
+
+      state.historySets.push({
+        A: state.A.games,
+        B: state.B.games
+      });
+
+      state[team].sets++;
+
+      state.A.games = 0;
+      state.B.games = 0;
+
+      if (state.A.sets === 1 && state.B.sets === 1) {
+        state.superTB = true;
+        state.A.tb = 0;
+        state.B.tb = 0;
+      }
+
+      if (state[team].sets === 2) {
+        end(team);
+      }
+    }
+  }
+
+  update();
+}
+
+function update() {
+
+  document.getElementById("scoreA").innerText = state.A.games;
+  document.getElementById("scoreB").innerText = state.B.games;
+
+  document.getElementById("setsA").innerText = state.A.sets;
+  document.getElementById("setsB").innerText = state.B.sets;
+
+  if (state.superTB && mode === "2sets") {
+    document.getElementById("tb").style.display = "block";
+    document.getElementById("tb").innerText =
+      `SUPER TIE-BREAK : ${state.A.tb} - ${state.B.tb}`;
+  } else {
+    document.getElementById("tb").style.display = "none";
+  }
+
+  renderHistory();
+}
+
+function renderHistory() {
+
+  if (mode !== "2sets") {
+    document.getElementById("historyA").innerHTML = "";
+    document.getElementById("historyB").innerHTML = "";
+    return;
+  }
+
+  let html = "";
+
+  state.historySets.forEach((s, i) => {
+    html += `Set ${i+1} : ${s.A} - ${s.B}<br>`;
+  });
+
+  document.getElementById("historyA").innerHTML = html;
+  document.getElementById("historyB").innerHTML = html;
+}
+
+function end(team) {
+  state.matchOver = true;
+
+  document.getElementById("winner").style.display = "flex";
+  document.getElementById("winner").innerText =
+    "🏆 " + teamNames[team] + " gagne !";
+}
+
+function reset() {
+  location.reload();
+}
+
+update();
+
+</script>
+
+</body>
+</html>
